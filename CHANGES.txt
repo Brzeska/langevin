@@ -15,8 +15,9 @@ ADDED
   $m_i \ddot{x}_i = -\nabla_i E - \gamma m_i \dot{x}_i + \sqrt{2 \gamma m_i k_B T}\, \eta_i(t)$
 - --steps (default 4000), --timestep-fs (default 1), --friction-per-ps (default 100), --seed (default random, saved in JSON).
 - Initial velocities drawn from Maxwell-Boltzmann at T with the same seed.
-- Frame saved every --save-every steps (default 5) plus the start; per-frame potential energy, kinetic energy,
-  instantaneous temperature $T = 2K / (3N k_B)$.
+- Every --save-every steps (default 5): potential energy, kinetic energy,
+  instantaneous temperature $T = 2K / (3N k_B)$, recorded in the JSON trace.
+- --save-frames (off by default): also write the start plus every recorded frame to <output>_frames.pdb.
 - Stops with an error if positions or energies become non-finite.
 
 CHANGED

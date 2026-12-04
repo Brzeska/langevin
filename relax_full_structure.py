@@ -142,7 +142,10 @@ def main():
                    help='Integration timestep in fs (bonds to hydrogen are not constrained)')
     p.add_argument('--friction-per-ps', type=float, default=100.0,
                    help='Langevin collision frequency gamma in 1/ps (~100/ps: Stokes estimate for water at 310 K)')
-    p.add_argument('--save-every', type=int, default=5, help='Steps between saved frames')
+    p.add_argument('--save-every', type=int, default=5,
+                   help='Steps between energy/temperature records (and saved frames with --save-frames)')
+    p.add_argument('--save-frames', action='store_true',
+                   help='Also write every recorded frame to <output>_frames.pdb (off by default; large files)')
     p.add_argument('--seed', type=int, default=None,
                    help='Seed for initial velocities and Langevin noise (default: random; recorded in JSON)')
     p.add_argument('--threads', type=int, default=2)
@@ -156,7 +159,8 @@ def main():
     source, output = args.input.resolve(), args.output.resolve()
     require(output.suffix.lower() == '.pdb', 'Output must have a .pdb extension')
     report_path, frames_path = output.with_suffix('.json'), output.with_name(output.stem+'_frames.pdb')
-    for path in (output, report_path, frames_path):
+    targets = (output, report_path, frames_path) if args.save_frames else (output, report_path)
+    for path in targets:
         require(path != source and not path.exists(), f'Refusing to overwrite {path}')
     input_hash = sha(source)
     pdb = PDBFile(str(source))
@@ -204,14 +208,15 @@ def main():
         xyz = np.array(state.getPositions().value_in_unit(unit.nanometer))
         require(np.isfinite(xyz).all(), f'Nonfinite positions at step {done}')
         record(done, state)
-        snapshots.append(xyz)
+        if args.save_frames:
+            snapshots.append(xyz)
         if time.monotonic() - last_print >= 15:
             row = trace[-1]
             print(f'Step {done}/{args.steps}: potential {row["potential_energy_kj_mol"]:.6g} kJ/mol, '
                   f'T {row["temperature_k"]:.1f} K', flush=True)
             last_print = time.monotonic()
     elapsed = time.monotonic() - start
-    final_nm = snapshots[-1]
+    final_nm = xyz
     final_energy = trace[-1]['potential_energy_kj_mol']
     heavy = np.array([a.element != element.hydrogen for a in topology.atoms()])
     heavy_shift = float(np.linalg.norm(final_nm[heavy]-initial_nm[heavy], axis=1).max()*10)
@@ -236,11 +241,14 @@ def main():
     require(atomkeys(topology) == atomkeys(reread.topology), 'PDB changed atom identities')
     written_nm = np.array(reread.positions.value_in_unit(unit.nanometer))
     require(np.allclose(written_nm, final_nm, rtol=0, atol=.0000501), 'Unexpected PDB rounding')
-    frames = io.StringIO()
-    PDBFile.writeHeader(topology, frames)
-    for number, frame in enumerate(snapshots, 1):
-        PDBFile.writeModel(topology, frame*unit.nanometer, frames, modelIndex=number, keepIds=True)
-    PDBFile.writeFooter(topology, frames)
+    frames_text = None
+    if args.save_frames:
+        frames = io.StringIO()
+        PDBFile.writeHeader(topology, frames)
+        for number, frame in enumerate(snapshots, 1):
+            PDBFile.writeModel(topology, frame*unit.nanometer, frames, modelIndex=number, keepIds=True)
+        PDBFile.writeFooter(topology, frames)
+        frames_text = frames.getvalue()
     report = dict(input=str(source), input_sha256=input_hash,
                   output=str(output), output_sha256=hashlib.sha256(contents.encode()).hexdigest(),
                   script_sha256=sha(__file__),
@@ -256,12 +264,18 @@ def main():
                   aligned_heavy_atom_rmsd_angstrom=aligned_rmsd,
                   initial_potential_energy_kj_mol=float(start_energy), final_potential_energy_kj_mol=final_energy,
                   forcefield_charge_per_chain=partial_charges,
-                  trace=trace, trajectory=str(frames_path), frames=len(snapshots),
-                  trajectory_sha256=hashlib.sha256(frames.getvalue().encode()).hexdigest(),
+                  trace=trace, trajectory=str(frames_path) if args.save_frames else None,
+                  frames=len(snapshots) if args.save_frames else 0,
+                  trajectory_sha256=hashlib.sha256(frames_text.encode()).hexdigest() if args.save_frames else None,
                   note='Frames are Langevin dynamics snapshots; one short run supports no assembly stability inference.')
     require(sha(source)==input_hash, 'Input changed during run')
-    write_outputs({output:contents, report_path:json.dumps(report,indent=2)+'\n', frames_path:frames.getvalue()})
-    print(f'Saved final frame: {output}\nReport: {report_path}\nTrajectory frames: {frames_path}')
+    outputs = {output:contents, report_path:json.dumps(report,indent=2)+'\n'}
+    if args.save_frames:
+        outputs[frames_path] = frames_text
+    write_outputs(outputs)
+    print(f'Saved final frame: {output}\nReport: {report_path}')
+    if args.save_frames:
+        print(f'Trajectory frames: {frames_path}')
     print(f'Simulated {simulated_ps:g} ps in {elapsed:.1f} s; final T {trace[-1]["temperature_k"]:.1f} K; '
           f'aligned heavy-atom RMSD {aligned_rmsd:.3f} A; max heavy-atom shift {heavy_shift:.3f} A.')
 
