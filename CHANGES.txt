@@ -13,7 +13,7 @@ REMOVED
 ADDED
 - OpenMM LangevinMiddleIntegrator:
   $m_i \ddot{x}_i = -\nabla_i E - \gamma m_i \dot{x}_i + \sqrt{2 \gamma m_i k_B T}\, \eta_i(t)$
-- --steps (default 2000), --timestep-fs (default 1), --friction-per-ps (default 100), --seed (default random, saved in JSON).
+- --steps (default 4000), --timestep-fs (default 1), --friction-per-ps (default 100), --seed (default random, saved in JSON).
 - Initial velocities drawn from Maxwell-Boltzmann at T with the same seed.
 - Frame saved every --save-every steps (default 5) plus the start; per-frame potential energy, kinetic energy,
   instantaneous temperature $T = 2K / (3N k_B)$.

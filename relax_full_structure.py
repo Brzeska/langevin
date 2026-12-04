@@ -137,7 +137,7 @@ def main():
     p.add_argument('--solvent-dielectric', type=float, default=74.15,
                    help='Water at 310 K (Malmberg-Maryott fit)')
     p.add_argument('--solute-dielectric', type=float, default=1.0)
-    p.add_argument('--steps', type=int, default=2000, help='Number of Langevin steps')
+    p.add_argument('--steps', type=int, default=4000, help='Number of Langevin steps')
     p.add_argument('--timestep-fs', type=float, default=1.0,
                    help='Integration timestep in fs (bonds to hydrogen are not constrained)')
     p.add_argument('--friction-per-ps', type=float, default=100.0,
