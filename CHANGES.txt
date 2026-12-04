@@ -1,0 +1,36 @@
+langevin/relax_full_structure.py
+Derived from Protein Crushing Factory/relax_full_structure.py (all-atom energy minimization).
+Purpose: run all-atom Langevin dynamics on an already-prepared PDB instead of minimizing it.
+
+REMOVED
+- Module docstring header.
+- preparation_checks.py dependency. require() and write_outputs() are now local; outputs still never overwrite.
+- Tau-specific input checks: formal-charge (capping/protonation) check before and after; +6 force-field charge per chain.
+- Atom-contact (clash) screens and their JSON fields.
+- Minimization: LocalEnergyMinimizer (L-BFGS) and its progress reporter; --tolerance, --max-iterations;
+  RMS-force convergence, energy-decrease and X-H bond-length outlier tests; passed/needs_review status; exit code 2.
+
+ADDED
+- OpenMM LangevinMiddleIntegrator:
+  $m_i \ddot{x}_i = -\nabla_i E - \gamma m_i \dot{x}_i + \sqrt{2 \gamma m_i k_B T}\, \eta_i(t)$
+- --steps (default 2000), --timestep-fs (default 1), --friction-per-ps (default 100), --seed (default random, saved in JSON).
+- Initial velocities drawn from Maxwell-Boltzmann at T with the same seed.
+- Frame saved every --save-every steps (default 5) plus the start; per-frame potential energy, kinetic energy,
+  instantaneous temperature $T = 2K / (3N k_B)$.
+- Stops with an error if positions or energies become non-finite.
+
+CHANGED
+- --temperature-k: 298.15 -> 310 K; now sets both the thermostat and the Debye screening length (was screening only).
+- --solvent-dielectric: 78.3 (water, 25 C) -> 74.15 (water, 37 C; Malmberg-Maryott fit). Affects GBn2 and Debye screening.
+- GPU/CPU selection: each attempt builds a fresh LangevinMiddleIntegrator (was an unused VerletIntegrator).
+- PDB REMARKs and JSON report describe a dynamics run (final frame, simulated time, seed, heavy-atom RMSD and max shift from start).
+
+UNCHANGED
+- ff14SB + GBn2 implicit solvent, 0.15 M salt, solute dielectric 1, no cutoff, all atoms mobile, no restraints.
+- No bond constraints: bonds to hydrogen vibrate, so dt = 1 fs.
+- --input / --output and their defaults.
+
+GAMMA
+- Stokes (stick) friction $\zeta_i = 6\pi\eta a_i$, water $\eta \approx 0.69$ mPa s at 310 K, Bondi radii, heavy atoms only:
+  $\gamma = \sum_i \zeta_i / \sum_i m_i \approx 98\ \mathrm{ps}^{-1}$ for the tau filament, MAP2 and scrambled-tau inputs; rounded to 100.
+- Approximate: OpenMM uses one $\gamma$ for all atoms (friction $\gamma m_i$ scales with mass; Stokes friction scales with radius).
